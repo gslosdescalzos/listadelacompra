@@ -41,7 +41,7 @@ export function passwordProblem(password: string): string | null {
 }
 
 export function usernameProblem(username: string): string | null {
-  if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username)) return 'El usuario debe tener de 3 a 32 letras, números, puntos o guiones (sin espacios ni tildes).'
+  if (!/^[a-zA-Z0-9._@+-]{3,64}$/.test(username)) return 'El usuario debe tener de 3 a 64 letras, números, puntos o guiones, o ser un correo (sin espacios ni tildes).'
   return null
 }
 

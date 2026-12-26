@@ -46,4 +46,4 @@ Copia de seguridad (con la API en marcha):
 docker compose exec api node -e "new (require('node:sqlite').DatabaseSync)('/data/lista.db').exec(\"VACUUM INTO '/tmp/copia.db'\")" && docker compose exec -T api cat /tmp/copia.db > lista-$(date +%F).db
 ```
 
-Usuarios desde la terminal: `docker compose exec api node src/cli.ts user:list`, `user:add <usuario>`, `user:password <usuario>`.
+Usuarios desde la terminal: `docker compose exec api node src/cli.ts user:list`, `user:add <usuario>`, `user:password <usuario>`, `user:rename <usuario> <nuevo>`.

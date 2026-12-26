@@ -1,9 +1,10 @@
 // Gestión de usuarios desde la terminal (también dentro de Docker):
 //   node src/cli.ts user:add <usuario> [--admin] [--name "Nombre visible"]   (pide la contraseña)
 //   node src/cli.ts user:password <usuario>
+//   node src/cli.ts user:rename <usuario> <usuario nuevo>   (misma contraseña y permisos)
 //   node src/cli.ts user:list
 import { createInterface } from 'node:readline/promises'
-import { createUser, hashPassword, passwordProblem, userExists } from './auth.ts'
+import { createUser, hashPassword, passwordProblem, userExists, usernameProblem } from './auth.ts'
 import { loadConfig } from './config.ts'
 import { openDb } from './db.ts'
 
@@ -59,12 +60,25 @@ try {
       console.log(`Contraseña de ${username} cambiada.`)
       break
     }
+    case 'user:rename': {
+      const next = rest[0]
+      if (!username || !next || !userExists(db, username)) throw new Error('Uso: user:rename <usuario existente> <usuario nuevo>')
+      const problem = usernameProblem(next)
+      if (problem) throw new Error(problem)
+      if (next.toLowerCase() !== username.toLowerCase() && userExists(db, next)) throw new Error(`Ya existe el usuario ${next}`)
+      // Si el nombre visible era el propio usuario, cambia con él.
+      db.prepare(
+        'UPDATE users SET display_name = CASE WHEN display_name = username THEN ? ELSE display_name END, username = ? WHERE username = ?',
+      ).run(next, next, username)
+      console.log(`${username} ahora entra como ${next}.`)
+      break
+    }
     case 'user:list': {
       console.table(db.prepare('SELECT username, display_name, is_admin, active, created_at FROM users ORDER BY username').all())
       break
     }
     default:
-      console.log('Comandos: user:add <usuario> [--admin] [--name "Nombre"] | user:password <usuario> | user:list')
+      console.log('Comandos: user:add <usuario> [--admin] [--name "Nombre"] | user:password <usuario> | user:rename <usuario> <nuevo> | user:list')
   }
 } catch (err) {
   console.error((err as Error).message)

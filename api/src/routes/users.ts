@@ -4,7 +4,7 @@ import { createUser, deleteOtherSessions, hashPassword, passwordProblem, userExi
 import { type Ctx, HttpError, requireAdmin, requireUser } from '../app.ts'
 
 const newUser = z.object({
-  username: z.string().trim().min(1, 'Escribe el usuario').max(32),
+  username: z.string().trim().min(1, 'Escribe el usuario').max(64),
   display_name: z.string().trim().max(60).optional(),
   password: z.string().max(200),
   is_admin: z.boolean().optional(),

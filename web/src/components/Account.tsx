@@ -126,7 +126,7 @@ function NewUser({ onClose, onDone }: { onClose: () => void; onDone: () => void 
       >
         {(busy) => (
           <>
-            <Field label="Usuario" hint="Letras, números, puntos o guiones.">
+            <Field label="Usuario" hint="Un nombre o un correo, sin espacios ni tildes.">
               <input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} autoCapitalize="none" autoComplete="off" required autoFocus />
             </Field>
             <Field label="Nombre">

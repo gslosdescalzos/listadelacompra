@@ -65,6 +65,13 @@ describe('acceso', () => {
   })
 })
 
+test('el usuario puede ser un correo', async () => {
+  const username = 'grupo@example.org'
+  assert.equal((await call('POST', '/users', { username, password: 'clave-larga-1' })).status, 201)
+  assert.ok(await login('Grupo@example.org', 'clave-larga-1'))
+  assert.equal((await call('POST', '/users', { username: 'con espacio', password: 'clave-larga-1' })).status, 400)
+})
+
 describe('lista e inventario', () => {
   test('crear, editar, marcar y borrar', async () => {
     const add = await call('POST', '/items', { name: 'Leche', quantity: '33L', have: '5L', color: 'amarillo' })
