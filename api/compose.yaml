@@ -1,0 +1,31 @@
+# API de la lista de la compra.
+#   cp .env.example .env   # y rellénalo
+#   docker compose up -d --build
+# En la Raspberry Pi, detrás del gateway: COMPOSE_FILE=compose.yaml:compose.pi.yaml en el .env.
+name: listacompra
+
+services:
+  api:
+    build: .
+    image: listacompra-api:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_FILE: /data/lista.db
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
+    volumes:
+      - listacompra-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { memory: 192M }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  listacompra-data:

@@ -1,0 +1,13 @@
+# En la Raspberry Pi, detrás del Traefik del gateway
+# (https://api.mscjerez.es/v1/descalzos/listacompra/* → listacompra-api:8080/api/*). Sin puertos publicados.
+# El gateway debe estar arrancado antes: crea la red mscjerez-apis.
+services:
+  api:
+    container_name: listacompra-api
+    ports: !reset []
+    networks: [gateway]
+
+networks:
+  gateway:
+    name: mscjerez-apis
+    external: true

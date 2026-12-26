@@ -1,0 +1,10 @@
+{
+  "name": "Lista de la compra · Los Descalzos",
+  "short_name": "Compra",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#007d88",
+  "icons": [{ "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}
