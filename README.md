@@ -17,6 +17,13 @@ Lista de la compra compartida, inventario y menús de campamento en calendario. 
 
 La web pide los datos una vez (`GET /state`) y deja abierta una conexión SSE (`GET /events`). Cada cambio sube una revisión y el servidor manda **solo lo que ha cambiado**; no hay consultas periódicas. Al reconectar se compara la revisión y solo se piden los datos si han cambiado. Con la pestaña en segundo plano se corta la conexión. El código está en `api/src/live.ts` y `web/src/store.ts`.
 
+## En el móvil
+
+- Pensada primero para el iPhone 16 (393 × 852). En pantallas estrechas las pestañas van abajo, las ventanas son hojas que se apartan del teclado y el menú enseña un día por pantalla; desde 700 px, cuadrícula completa.
+- Tocar una fila marca el producto; el lápiz lo edita. Lo comprado baja a su grupo tras una pausa corta.
+- **Sin cobertura**: `web/public/sw.js` guarda la web y `web/src/store.ts` la última copia de los datos. Marcar como comprado funciona sin conexión y se envía al volver; el resto de cambios necesita conexión.
+- Al volver de segundo plano se abre otra conexión si la anterior lleva más de 26 s callada, porque iOS la corta sin avisar.
+
 ## En local
 
 ```bash

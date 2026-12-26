@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.ts'
 import { downloadExcel, readList } from '../excel.ts'
-import { nameKey, remaining } from '../quantity.ts'
+import { type Remaining, nameKey, remaining } from '../quantity.ts'
+import { setBought } from '../store.ts'
 import type { Color, ImportRow, Item, State } from '../types.ts'
-import { ColorPicker, Dialog, Field, Form, Icon, Tag, save, toast } from './ui.tsx'
-
-type Filter = 'pendientes' | 'todo' | 'avisos'
+import { ColorPicker, Dialog, Field, Form, Icon, PageHead, Tag, save, toast } from './ui.tsx'
 
 export function Shopping({ data }: { data: State }) {
-  const [filter, setFilter] = useState<Filter>('todo')
+  const [onlyWarned, setOnlyWarned] = useState(false)
   const [query, setQuery] = useState('')
+  const [showDone, setShowDone] = useState(false)
   const [editing, setEditing] = useState<Item | null>(null)
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState<ImportRow[] | null>(null)
@@ -21,14 +21,25 @@ export function Shopping({ data }: { data: State }) {
     () => [...data.items].sort((a, b) => a.sort - b.sort || a.id - b.id).map((item) => ({ item, have: have.get(item.key), left: remaining(item.quantity, have.get(item.key)) })),
     [data.items, have],
   )
-  const isPending = (r: (typeof rows)[number]) => !r.item.bought && r.left.status !== 'cubierto'
-  const pending = rows.filter(isPending).length
+
+  // Lo marcado baja a «Comprado» cuando se para de marcar un momento: si se moviera al instante,
+  // el siguiente toque caería en otro producto.
+  const boughtIds = data.items.filter((i) => i.bought).map((i) => i.id).join()
+  const [settled, setSettled] = useState(boughtIds)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(boughtIds), 1200)
+    return () => clearTimeout(t)
+  }, [boughtIds])
+  const down = useMemo(() => new Set(settled.split(',').map(Number)), [settled])
+
+  const bought = rows.filter((r) => r.item.bought).length
+  const pending = rows.filter((r) => !r.item.bought && r.left.status !== 'cubierto').length
   const warned = rows.filter((r) => r.item.color).length
   const q = nameKey(query)
-  const shown = rows.filter(
-    (r) =>
-      (filter === 'todo' || (filter === 'pendientes' ? isPending(r) : r.item.color)) && (!q || r.item.key.includes(q) || nameKey(r.item.note).includes(q)),
-  )
+  const shown = rows.filter((r) => (!onlyWarned || !warned || r.item.color) && (!q || r.item.key.includes(q) || nameKey(r.item.note).includes(q)))
+  const todo = shown.filter((r) => !down.has(r.item.id) && r.left.status !== 'cubierto')
+  const covered = shown.filter((r) => !down.has(r.item.id) && r.left.status === 'cubierto')
+  const done = shown.filter((r) => down.has(r.item.id))
 
   const pick = async (f: File | undefined) => {
     if (!f) return
@@ -38,94 +49,91 @@ export function Shopping({ data }: { data: State }) {
       toast((e as Error).message)
     }
   }
-  const exportExcel = () => downloadExcel(data).catch(() => toast('No se ha podido crear el Excel. Vuelve a probar.'))
+  const exportExcel = async () => {
+    try {
+      const share = await downloadExcel(data)
+      await share?.().catch((e: Error) => {
+        // iOS solo abre la hoja de compartir justo después de un toque: si ha tardado, se pide otro.
+        if (e.name === 'NotAllowedError') toast('El Excel está listo.', { label: 'Guardar o enviar', run: () => void share().catch(() => {}) })
+      })
+    } catch {
+      toast('No se ha podido crear el Excel. Vuelve a probar.')
+    }
+  }
+  const pickFile = () => file.current?.click()
+  const list = (rs: typeof rows) => (
+    <ul className="list">
+      {rs.map((r) => (
+        <Row key={r.item.id} {...r} onEdit={setEditing} />
+      ))}
+    </ul>
+  )
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Lista de la compra</h1>
-          <p className="muted">{rows.length ? (pending ? `Faltan ${pending} de ${rows.length}` : 'Está todo comprado') : 'Todavía no hay nada'}</p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={() => file.current?.click()}>
-            Importar Excel
-          </button>
-          <button className="btn" onClick={exportExcel}>
-            Exportar Excel
-          </button>
-          <button className="btn primary" onClick={() => setAdding(true)}>
-            <Icon name="plus" /> Añadir
-          </button>
-          <input
-            ref={file}
-            type="file"
-            hidden
-            accept=".xlsx"
-            onChange={(e) => {
-              void pick(e.target.files?.[0])
-              e.target.value = ''
-            }}
-          />
-        </div>
-      </div>
+      <PageHead
+        title="Lista de la compra"
+        sub={rows.length ? (pending ? `Faltan ${pending} de ${rows.length}` : 'Está todo') : 'Todavía no hay nada'}
+        add={{ label: 'Añadir', run: () => setAdding(true) }}
+        more={[
+          { label: 'Importar Excel', run: pickFile },
+          { label: 'Exportar Excel', run: () => void exportExcel() },
+          ...(bought ? [{ label: 'Desmarcar lo comprado', run: () => void save(api.bulk('uncheck')) }] : []),
+          ...(rows.length ? [{ label: 'Vaciar la lista', run: () => setClearing(true), danger: true }] : []),
+        ]}
+      >
+        <button className="btn wide-only" onClick={pickFile}>
+          Importar Excel
+        </button>
+        <button className="btn wide-only" onClick={() => void exportExcel()}>
+          Exportar Excel
+        </button>
+      </PageHead>
+      <input
+        ref={file}
+        type="file"
+        hidden
+        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        onChange={(e) => {
+          void pick(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
 
       {rows.length === 0 ? (
-        <p className="empty">Añade el primer producto o importa el Excel con la pestaña «Lista de la compra».</p>
+        <div className="empty">
+          <p>Añade el primer producto o importa el Excel con la pestaña «Lista de la compra».</p>
+          <button className="btn" onClick={pickFile}>
+            Importar Excel
+          </button>
+        </div>
       ) : (
         <>
+          <progress max={rows.length} value={rows.length - pending} aria-label="Productos que ya están" />
           <div className="filters">
-            <div className="segmented" role="group" aria-label="Qué se ve">
-              {(
-                [
-                  ['todo', `Todo ${rows.length}`],
-                  ['pendientes', `Por comprar ${pending}`],
-                  ['avisos', `Con aviso ${warned}`],
-                ] as const
-              ).map(([id, label]) => (
-                <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            <input type="search" placeholder="Buscar" aria-label="Buscar en la lista" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-
-          <ul className="list">
-            {shown.map(({ item, have: h, left }) => (
-              <li key={item.id} className={`row c-${item.color || 'none'} ${item.bought ? 'done' : ''}`}>
-                <Bought item={item} />
-                <button className="row-body" onClick={() => setEditing(item)}>
-                  <span className="row-main">
-                    <span className="row-name">
-                      {item.name} <Tag color={item.color} />
-                    </span>
-                    {item.note && <span className="row-note">{item.note}</span>}
-                  </span>
-                  <span className="row-qty">
-                    <strong>{left.status === 'cubierto' ? 'Ya hay' : left.status === 'revisar' ? item.quantity || 'Revisar' : left.text}</strong>
-                    {left.status !== 'todo' && (
-                      <span className={left.status === 'revisar' ? 'check' : ''}>
-                        {left.status === 'revisar' ? `Hay ${h}: resta a mano` : `De ${item.quantity}, hay ${h}`}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!shown.length && <p className="empty">{q ? `Nada coincide con «${query}».` : filter === 'avisos' ? 'Ningún producto está marcado con intolerancia o alergia.' : 'No queda nada por comprar.'}</p>}
-
-          <div className="foot">
-            {rows.some((r) => r.item.bought) && (
-              <button className="link" onClick={() => void save(api.bulk('uncheck'))}>
-                Desmarcar lo comprado
+            <input type="search" enterKeyHint="search" autoCorrect="off" placeholder="Buscar" aria-label="Buscar en la lista" value={query} onChange={(e) => setQuery(e.target.value)} />
+            {warned > 0 && (
+              <button className="chip" aria-pressed={onlyWarned} onClick={() => setOnlyWarned(!onlyWarned)}>
+                Con aviso <b>{warned}</b>
               </button>
             )}
-            <button className="link danger" onClick={() => setClearing(true)}>
-              Vaciar la lista
-            </button>
           </div>
+
+          {todo.length > 0 ? list(todo) : !shown.length ? <p className="empty">Nada coincide con «{query}».</p> : !q && !onlyWarned && <p className="empty">No queda nada por comprar.</p>}
+          {covered.length > 0 && (
+            <>
+              <h2 className="group">Ya hay suficiente</h2>
+              {list(covered)}
+            </>
+          )}
+          {done.length > 0 && (
+            <>
+              <button className="group" aria-expanded={showDone || !!q} onClick={() => setShowDone(!showDone)}>
+                Comprado <b>{done.length}</b> <Icon name="down" />
+              </button>
+              {(showDone || !!q) && list(done)}
+            </>
+          )}
         </>
       )}
 
@@ -158,20 +166,31 @@ export function Shopping({ data }: { data: State }) {
   )
 }
 
-/** Se marca al instante y se corrige si no se ha podido guardar. */
-function Bought({ item }: { item: Item }) {
-  const [checked, setChecked] = useState(item.bought)
-  useEffect(() => setChecked(item.bought), [item])
+/** Toda la fila marca o desmarca; el lápiz edita. */
+function Row({ item, have, left, onEdit }: { item: Item; have?: string; left: Remaining; onEdit: (i: Item) => void }) {
   return (
-    <input
-      type="checkbox"
-      checked={checked}
-      aria-label={`Comprado: ${item.name}`}
-      onChange={async (e) => {
-        setChecked(e.target.checked)
-        if (!(await save(api.updateItem(item.id, { bought: e.target.checked })))) setChecked(item.bought)
-      }}
-    />
+    <li className={`row c-${item.color || 'none'} ${item.bought ? 'done' : ''}`}>
+      <label>
+        <input type="checkbox" checked={item.bought} aria-label={`Comprado: ${item.name}`} onChange={(e) => setBought(item.id, e.target.checked)} />
+        <span className="row-main">
+          <span className="row-name">
+            {item.name} <Tag color={item.color} />
+          </span>
+          {item.note && <span className="row-note">{item.note}</span>}
+        </span>
+        <span className="row-qty">
+          <strong>{left.status === 'cubierto' ? 'Ya hay' : left.status === 'revisar' ? item.quantity || 'Revisar' : left.text}</strong>
+          {left.status !== 'todo' && (
+            <span className={left.status === 'revisar' ? 'check' : ''}>
+              {left.status === 'revisar' ? `Hay ${have}: resta a mano` : `De ${item.quantity}, hay ${have}`}
+            </span>
+          )}
+        </span>
+      </label>
+      <button className="icon-btn" aria-label={`Editar ${item.name}`} onClick={() => onEdit(item)}>
+        <Icon name="edit" />
+      </button>
+    </li>
   )
 }
 
@@ -215,14 +234,14 @@ function ItemDialog({ item, have, onClose }: { item: Item | null; have: string; 
         {(busy) => (
           <>
             <Field label="Producto">
-              <input ref={nameInput} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required autoFocus={!item} />
+              <input ref={nameInput} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required data-focus={!item || undefined} />
             </Field>
             <div className="two">
               <Field label="Hace falta">
-                <input value={quantity} onChange={(e) => setQuantity(e.target.value)} maxLength={60} placeholder="33 L" />
+                <input value={quantity} onChange={(e) => setQuantity(e.target.value)} maxLength={60} placeholder="33 L" autoCapitalize="none" autoCorrect="off" />
               </Field>
               <Field label="Ya hay">
-                <input value={stock} onChange={(e) => setStock(e.target.value)} maxLength={60} placeholder="5 L" />
+                <input value={stock} onChange={(e) => setStock(e.target.value)} maxLength={60} placeholder="5 L" autoCapitalize="none" autoCorrect="off" />
               </Field>
             </div>
             {stock.trim() && (

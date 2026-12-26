@@ -10,9 +10,12 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   close: 'M6 6l12 12M18 6L6 18',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  down: 'M6 9l6 6 6-6',
 }
 export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
-  <svg className="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg className="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === 'more' ? 3.5 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={PATHS[name]} />
   </svg>
 )
@@ -41,8 +44,16 @@ export function Toasts() {
     (s) => (subs.add(s), () => subs.delete(s)),
     () => toasts,
   )
+  // Como «popover» se ve por encima de las ventanas abiertas (la última que se abre queda delante).
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el?.showPopover) return
+    if (el.matches(':popover-open')) el.hidePopover()
+    if (list.length) el.showPopover()
+  }, [list])
   return (
-    <div className="toasts" role="status">
+    <div ref={ref} popover="manual" className="toasts" role="status">
       {list.map((t) => (
         <div key={t.id} className="toast">
           {t.text}
@@ -78,10 +89,27 @@ export async function save(change: Promise<Delta>): Promise<boolean> {
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    ref.current?.showModal()
+    const el = ref.current!
+    el.showModal()
+    // showModal lleva el foco al primer botón; aquí, al campo marcado, o a la ventana para no abrir el teclado.
+    ;(el.querySelector<HTMLElement>('[data-focus]') ?? el).focus()
+    // En iOS el teclado tapa la página sin encogerla: la ventana se sube y se ajusta a lo que queda visible.
+    const vv = window.visualViewport
+    const fit = () => {
+      if (!vv || vv.scale > 1.01) return
+      el.style.setProperty('--visible', `${Math.round(vv.height)}px`)
+      el.style.setProperty('--keyboard', `${Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px`)
+    }
+    fit()
+    vv?.addEventListener('resize', fit)
+    vv?.addEventListener('scroll', fit)
+    return () => {
+      vv?.removeEventListener('resize', fit)
+      vv?.removeEventListener('scroll', fit)
+    }
   }, [])
   return (
-    <dialog ref={ref} aria-label={title} onClose={onClose} onMouseDown={(e) => e.target === ref.current && ref.current?.close()}>
+    <dialog ref={ref} tabIndex={-1} aria-label={title} onClose={onClose} onMouseDown={(e) => e.target === ref.current && ref.current?.close()}>
       <div className="sheet">
         <div className="sheet-head">
           <h2>{title}</h2>
@@ -140,3 +168,62 @@ export function ColorPicker({ value, onChange, legend = 'Aviso' }: { value: Colo
 }
 
 export const Tag = ({ color }: { color: Color }) => (color ? <span className={`tag c-${color}`}>{COLOR_LABEL[color]}</span> : null)
+
+/** Cabecera de cada pantalla. En el móvil es la barra de arriba, con las acciones en un menú y «Añadir» flotando abajo. */
+export function PageHead({ title, sub, add, more = [], morePhoneOnly, children }: {
+  title: string
+  sub?: ReactNode
+  add?: { label: string; run: () => void }
+  more?: { label: string; run: () => void; danger?: boolean }[]
+  /** En pantallas grandes esas mismas acciones ya están a la vista. */
+  morePhoneOnly?: boolean
+  children?: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <header className="page-head">
+        <div className="page-title">
+          <h1>{title}</h1>
+          {sub && <p>{sub}</p>}
+        </div>
+        <div className="actions">
+          {children}
+          {add && (
+            <button className="btn primary wide-only" onClick={add.run}>
+              <Icon name="plus" /> {add.label}
+            </button>
+          )}
+          {more.length > 0 && (
+            <button className={`icon-btn more ${morePhoneOnly ? 'phone-only' : ''}`} aria-label="Más opciones" onClick={() => setOpen(true)}>
+              <Icon name="more" />
+            </button>
+          )}
+        </div>
+      </header>
+      {add && (
+        <button className="fab" aria-label={add.label} onClick={add.run}>
+          <Icon name="plus" />
+        </button>
+      )}
+      {open && (
+        <Dialog title="Opciones" onClose={() => setOpen(false)}>
+          <div className="options">
+            {more.map((m) => (
+              <button
+                key={m.label}
+                className={m.danger ? 'danger' : ''}
+                onClick={() => {
+                  setOpen(false)
+                  m.run()
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}

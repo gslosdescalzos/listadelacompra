@@ -198,11 +198,17 @@ export async function buildWorkbook(state: State): Promise<ArrayBuffer> {
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer
 }
 
-export async function downloadExcel(state: State) {
+/** Descarga el Excel. Donde se puede compartir, devuelve la función que abre la hoja de compartir. */
+export async function downloadExcel(state: State): Promise<(() => Promise<void>) | undefined> {
   const blob = new Blob([await buildWorkbook(state)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const name = `Lista de la compra ${new Date().toLocaleDateString('sv')}.xlsx`
+  // En el iPhone y el iPad, la hoja de compartir: guardar en Archivos, mandarlo por WhatsApp…
+  const file = new File([blob], name, { type: blob.type })
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) return () => navigator.share({ files: [file] })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `Lista de la compra ${new Date().toLocaleDateString('sv')}.xlsx`
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  return undefined
 }

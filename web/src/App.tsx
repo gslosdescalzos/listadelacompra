@@ -9,6 +9,15 @@ import { Icon, Toasts, toast } from './components/ui.tsx'
 import { start, stop, useStore } from './store.ts'
 import type { User } from './types.ts'
 
+const USER_KEY = 'listacompra.user'
+const savedUser = (): User | null => {
+  try {
+    return getToken() ? JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') : null
+  } catch {
+    return null
+  }
+}
+
 const TABS = [
   { id: 'lista', label: 'Lista', icon: 'cart' },
   { id: 'inventario', label: 'Inventario', icon: 'box' },
@@ -20,33 +29,38 @@ type Tab = (typeof TABS)[number]['id']
 const readTab = (): Tab => TABS.find((t) => t.id === location.hash.replace(/^#\/?/, ''))?.id ?? 'lista'
 
 export function App() {
-  const [user, setUser] = useState<User | null>(null)
-  const [checking, setChecking] = useState(!!getToken())
+  const [user, setUser] = useState(savedUser)
+  const [checking, setChecking] = useState(!!getToken() && !user)
   const [offline, setOffline] = useState(false)
   const [tab, setTab] = useState(readTab)
-  const { data, status } = useStore()
+  const { data, status, unsent } = useStore()
 
-  const leave = () => {
+  const enter = (u: User) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(u))
+    setUser(u)
+  }
+  const leave = (forget: boolean) => {
     setToken(null)
-    stop()
+    localStorage.removeItem(USER_KEY)
+    stop(forget)
     setUser(null)
   }
 
   const check = () => {
     setOffline(false)
-    setChecking(true)
+    setChecking(!user)
     api
       .me()
-      .then((r) => setUser(r.user))
+      .then((r) => enter(r.user))
       .catch((e) => {
-        if (e instanceof ApiError && e.status !== 401) setOffline(true)
+        if (e instanceof ApiError && e.status !== 401) setOffline(!user)
       })
       .finally(() => setChecking(false))
   }
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      leave()
+      leave(false)
       toast('Tu sesión ha terminado. Vuelve a entrar.')
     })
     if (getToken()) check()
@@ -58,6 +72,9 @@ export function App() {
   useEffect(() => {
     if (user) start()
   }, [user])
+  useEffect(() => {
+    scrollTo(0, 0)
+  }, [tab])
 
   if (checking) return <p className="full">Cargando…</p>
   if (offline)
@@ -75,7 +92,7 @@ export function App() {
         <Login
           onLogin={(token, u) => {
             setToken(token)
-            setUser(u)
+            enter(u)
           }}
         />
         <Toasts />
@@ -95,7 +112,7 @@ export function App() {
           ))}
         </nav>
         <span className={`live ${status === 'en directo' ? 'on' : status === 'sin conexión' ? 'off' : ''}`} role="status">
-          {status === 'en directo' ? 'En directo' : status === 'sin conexión' ? 'Sin conexión' : 'Conectando'}
+          {status === 'en directo' ? 'En directo' : status === 'sin conexión' ? (unsent ? `Sin conexión, ${unsent} sin enviar` : 'Sin conexión') : 'Conectando'}
         </span>
       </header>
       <main className={tab === 'menu' ? 'wide' : ''}>
@@ -104,7 +121,7 @@ export function App() {
             user={user}
             onLogout={() => {
               void api.logout().catch(() => {})
-              leave()
+              leave(true)
             }}
           />
         ) : !data ? (

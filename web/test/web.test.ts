@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { buildWorkbook, colorFromFill, readList } from '../src/excel.ts'
+import { applyDelta, withMarks } from '../src/delta.ts'
 import { parseQuantity, remaining, remainingText } from '../src/quantity.ts'
 import type { State } from '../src/types.ts'
 
@@ -65,6 +66,13 @@ const state: State = {
   menus: [{ id: 1, name: 'Navidad 26/27', start_date: '2026-12-27', days: 4, people: [{ name: 'Lobatos', count: 9 }], alerts: [{ name: 'Gluten', count: 1, color: 'amarillo' }] }],
   dishes: [{ id: 1, menu_id: 1, day: 0, meal: 'cena', name: 'Sopa', note: '', color: 'rojo' }],
 }
+
+test('lo marcado sin conexión se ve aunque lleguen otros cambios', () => {
+  const next = applyDelta(state, { rev: 2, items: { set: [{ ...state.items[0]!, quantity: '40L' }], del: [2] } })
+  const seen = withMarks(next, { 1: true, 99: true })
+  assert.deepEqual(seen.items.map((i) => [i.quantity, i.bought]), [['40L', true]])
+  assert.equal(next.items[0]!.bought, false)
+})
 
 test('lo exportado se puede volver a importar igual', async () => {
   assert.deepEqual(await readList(await buildWorkbook(state)), [

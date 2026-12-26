@@ -1,8 +1,8 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.ts'
 import { dayDate } from '../excel.ts'
-import { MEALS, type Color, type Dish, type Meal, type Menu, type State } from '../types.ts'
-import { ColorPicker, Dialog, Field, Form, Icon, Tag, save, toast } from './ui.tsx'
+import { COLOR_LABEL, MEALS, type Color, type Dish, type Meal, type Menu, type State } from '../types.ts'
+import { ColorPicker, Dialog, Field, Form, Icon, PageHead, Tag, save, toast } from './ui.tsx'
 
 const iso = (d: Date) => d.toLocaleDateString('sv')
 const DAY = 86_400_000
@@ -14,6 +14,7 @@ export function MenuCalendar({ data }: { data: State }) {
   const [form, setForm] = useState<'new' | 'edit' | null>(null)
   const [slot, setSlot] = useState<{ day: number; meal: Meal } | null>(null)
   const [dish, setDish] = useState<Dish | null>(null)
+  const phone = useMedia('(max-width: 699px)')
 
   // Si no se ha elegido uno: el que está en marcha o el siguiente; si ya pasaron todos, el último.
   const menu =
@@ -30,41 +31,44 @@ export function MenuCalendar({ data }: { data: State }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>{menu?.name ?? 'Menú'}</h1>
-          {menu && (
-            <p className="muted">
-              {dayDate(menu.start_date, 0).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })} al{' '}
-              {dayDate(menu.start_date, menu.days - 1).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}
-            </p>
-          )}
-        </div>
-        <div className="actions">
-          {menus.length > 1 && (
-            <select aria-label="Menú" value={menu?.id} onChange={(e) => setSelected(Number(e.target.value))}>
-              {menus.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {menu && (
-            <button className="btn" onClick={() => setForm('edit')}>
-              Editar menú
-            </button>
-          )}
-          <button className={`btn ${menu ? '' : 'primary'}`} onClick={() => setForm('new')}>
-            <Icon name="plus" /> Nuevo menú
+      <PageHead
+        title={menu?.name ?? 'Menú'}
+        sub={menu && dayDate(menu.start_date, 0).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }) + ' al ' + dayDate(menu.start_date, menu.days - 1).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}
+        more={[...(menu ? [{ label: 'Editar menú', run: () => setForm('edit') }] : []), { label: 'Nuevo menú', run: () => setForm('new') }]}
+        morePhoneOnly
+      >
+        {menu && (
+          <button className="btn wide-only" onClick={() => setForm('edit')}>
+            Editar menú
           </button>
-        </div>
-      </div>
+        )}
+        <button className={`btn wide-only ${menu ? '' : 'primary'}`} onClick={() => setForm('new')}>
+          <Icon name="plus" /> Nuevo menú
+        </button>
+      </PageHead>
+      {menus.length > 1 && (
+        <select className="menu-select" aria-label="Menú" value={menu?.id} onChange={(e) => setSelected(Number(e.target.value))}>
+          {menus.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      )}
 
       {!menu ? (
-        <p className="empty">Crea un menú con sus fechas y rellena el desayuno, el almuerzo, la merienda y la cena de cada día.</p>
+        <div className="empty">
+          <p>Crea un menú con sus fechas y rellena el desayuno, el almuerzo, la merienda y la cena de cada día.</p>
+          <button className="btn primary phone-only" onClick={() => setForm('new')}>
+            Nuevo menú
+          </button>
+        </div>
       ) : (
         <>
+          {phone ? (
+            <DayPager key={menu.id} menu={menu} dishes={dishes} onAdd={(day, meal) => setSlot({ day, meal })} onDish={setDish} />
+          ) : (
+            <>
           <p className="legend">
             <Tag color="amarillo" /> <Tag color="rojo" /> <span className="muted">Sin color, no hay problema.</span>
           </p>
@@ -84,13 +88,8 @@ export function MenuCalendar({ data }: { data: State }) {
                   </h2>
                   {MEALS.map((m, i) => (
                     <div key={m.id} className="cal-cell" style={{ gridColumn: day + 2, gridRow: i + 2 }}>
-                      <h3>{m.label}</h3>
                       {(dishes.get(`${day}|${m.id}`) ?? []).map((d) => (
-                        <button key={d.id} className={`dish c-${d.color || 'none'}`} onClick={() => setDish(d)}>
-                          {d.name}
-                          <Tag color={d.color} />
-                          {d.note && <small>{d.note}</small>}
-                        </button>
+                        <DishButton key={d.id} dish={d} onClick={() => setDish(d)} />
                       ))}
                       <button className="add-dish" aria-label={`Añadir a ${m.label}, ${date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })}`} onClick={() => setSlot({ day, meal: m.id })}>
                         <Icon name="plus" />
@@ -101,6 +100,8 @@ export function MenuCalendar({ data }: { data: State }) {
               )
             })}
           </div>
+            </>
+          )}
 
           <div className="menu-info">
             <section>
@@ -155,6 +156,100 @@ export function MenuCalendar({ data }: { data: State }) {
   )
 }
 
+const DishButton = ({ dish: d, onClick }: { dish: Dish; onClick: () => void }) => (
+  <button className={`dish c-${d.color || 'none'}`} onClick={onClick}>
+    {d.name}
+    <Tag color={d.color} />
+    {d.note && <small>{d.note}</small>}
+  </button>
+)
+
+function useMedia(query: string) {
+  const [match, setMatch] = useState(() => matchMedia(query).matches)
+  useEffect(() => {
+    const m = matchMedia(query)
+    const on = () => setMatch(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [query])
+  return match
+}
+
+/** En el móvil, un día por pantalla: se pasa deslizando o tocando el día. Empieza por hoy si está en el menú. */
+function DayPager({ menu, dishes, onAdd, onDish }: { menu: Menu; dishes: Map<string, Dish[]>; onAdd: (day: number, meal: Meal) => void; onDish: (d: Dish) => void }) {
+  const days = Array.from({ length: menu.days }, (_, i) => ({ i, date: dayDate(menu.start_date, i) }))
+  const first = Math.max(0, days.findIndex((d) => iso(d.date) === today()))
+  const [day, setDay] = useState(first)
+  const pages = useRef<HTMLDivElement>(null)
+  const tabs = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const el = pages.current!
+    el.scrollLeft = first * el.clientWidth
+  }, [first])
+  useEffect(() => {
+    // Solo mueve la tira de días, nunca la página.
+    const strip = tabs.current!
+    const tab = strip.children[day] as HTMLElement | undefined
+    if (tab) strip.scrollTo({ left: tab.offsetLeft - (strip.clientWidth - tab.clientWidth) / 2, behavior: 'smooth' })
+  }, [day])
+
+  const colorOf = (d: number) => {
+    const all = MEALS.flatMap((m) => dishes.get(`${d}|${m.id}`) ?? [])
+    return all.some((x) => x.color === 'rojo') ? 'rojo' : all.some((x) => x.color) ? 'amarillo' : ''
+  }
+
+  return (
+    <>
+      <div className="days" ref={tabs} role="group" aria-label="Día">
+        {days.map(({ i, date }) => {
+          const c = colorOf(i)
+          return (
+            <button key={i} aria-pressed={i === day} onClick={() => pages.current!.scrollTo({ left: i * pages.current!.clientWidth, behavior: 'smooth' })}>
+              <span aria-hidden="true">{iso(date) === today() ? 'Hoy' : date.toLocaleDateString('es-ES', { weekday: 'short' })}</span>
+              <b aria-hidden="true">{date.getDate()}</b>
+              <span className="sr">
+                {date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })}
+                {c && `, con ${COLOR_LABEL[c].toLowerCase()}`}
+              </span>
+              <i className={c ? `c-${c}` : ''} />
+            </button>
+          )
+        })}
+      </div>
+      <div
+        className="pages"
+        ref={pages}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          setDay(Math.min(menu.days - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))))
+        }}
+      >
+        {days.map(({ i, date }) => (
+          <section key={i} className="page" aria-label={date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })} inert={i !== day}>
+            {MEALS.map((m) => {
+              const list = dishes.get(`${i}|${m.id}`) ?? []
+              return (
+                <div key={m.id} className="meal">
+                  <div className="meal-head">
+                    <h2>{m.label}</h2>
+                    <button className="icon-btn" aria-label={`Añadir a ${m.label}, ${date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })}`} onClick={() => onAdd(i, m.id)}>
+                      <Icon name="plus" />
+                    </button>
+                  </div>
+                  {list.map((d) => (
+                    <DishButton key={d.id} dish={d} onClick={() => onDish(d)} />
+                  ))}
+                </div>
+              )
+            })}
+          </section>
+        ))}
+      </div>
+    </>
+  )
+}
+
 function AddDishes({ menu, day, meal, onClose }: { menu: Menu; day: number; meal: Meal; onClose: () => void }) {
   const [text, setText] = useState('')
   const [color, setColor] = useState<Color>('')
@@ -171,7 +266,7 @@ function AddDishes({ menu, day, meal, onClose }: { menu: Menu; day: number; meal
         {(busy) => (
           <>
             <Field label="Comidas" hint="Una por línea. Si solo una lleva aviso, añádela aparte.">
-              <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Ensalada\nEspaguetis con albóndigas\nFruta'} required autoFocus />
+              <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Ensalada\nEspaguetis con albóndigas\nFruta'} required data-focus />
             </Field>
             <ColorPicker value={color} onChange={setColor} />
             {color && (
@@ -284,7 +379,7 @@ function MenuDialog({ menu, count, onClose, onCreated }: { menu: Menu | null; co
         {(busy) => (
           <>
             <Field label="Nombre">
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Campamento de Navidad" required autoFocus={!menu} />
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Campamento de Navidad" required data-focus={!menu || undefined} />
             </Field>
             <div className="two">
               <Field label="Primer día">
@@ -310,7 +405,7 @@ function MenuDialog({ menu, count, onClose, onCreated }: { menu: Menu | null; co
               {people.map((p, i) => (
                 <div key={i}>
                   <input aria-label="Grupo" value={p.name} maxLength={60} onChange={(e) => setPeople(people.with(i, { ...p, name: e.target.value }))} />
-                  <input aria-label={`Cuántas personas: ${p.name}`} type="number" min={0} max={9999} value={p.count || ''} placeholder="0" onChange={(e) => setPeople(people.with(i, { ...p, count: num(e.target.value) }))} />
+                  <input aria-label={`Cuántas personas: ${p.name}`} type="number" inputMode="numeric" min={0} max={9999} value={p.count || ''} placeholder="0" onChange={(e) => setPeople(people.with(i, { ...p, count: num(e.target.value) }))} />
                   <button type="button" className="icon-btn" aria-label={`Quitar ${p.name}`} onClick={() => setPeople(people.toSpliced(i, 1))}>
                     <Icon name="close" />
                   </button>
@@ -330,7 +425,7 @@ function MenuDialog({ menu, count, onClose, onCreated }: { menu: Menu | null; co
                     <option value="amarillo">Intolerancia</option>
                     <option value="rojo">Alergia</option>
                   </select>
-                  <input aria-label={`Cuántas personas: ${a.name}`} type="number" min={0} max={9999} value={a.count || ''} placeholder="0" onChange={(e) => setAlerts(alerts.with(i, { ...a, count: num(e.target.value) }))} />
+                  <input aria-label={`Cuántas personas: ${a.name}`} type="number" inputMode="numeric" min={0} max={9999} value={a.count || ''} placeholder="0" onChange={(e) => setAlerts(alerts.with(i, { ...a, count: num(e.target.value) }))} />
                   <button type="button" className="icon-btn" aria-label={`Quitar ${a.name}`} onClick={() => setAlerts(alerts.toSpliced(i, 1))}>
                     <Icon name="close" />
                   </button>

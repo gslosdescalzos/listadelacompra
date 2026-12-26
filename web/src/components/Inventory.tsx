@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { api } from '../api.ts'
 import { nameKey, remaining } from '../quantity.ts'
 import type { State, Stock } from '../types.ts'
-import { Dialog, Field, Form, Icon, save, toast } from './ui.tsx'
+import { Dialog, Field, Form, Icon, PageHead, save, toast } from './ui.tsx'
 
 export function Inventory({ data }: { data: State }) {
   const [editing, setEditing] = useState<Stock | null>(null)
@@ -12,17 +12,7 @@ export function Inventory({ data }: { data: State }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Inventario</h1>
-          <p className="muted">Lo que ya hay. Se descuenta solo de la lista de la compra.</p>
-        </div>
-        <div className="actions">
-          <button className="btn primary" onClick={() => setAdding(true)}>
-            <Icon name="plus" /> Añadir
-          </button>
-        </div>
-      </div>
+      <PageHead title="Inventario" sub="Se descuenta solo de la lista" add={{ label: 'Añadir al inventario', run: () => setAdding(true) }} />
       {!stock.length && <p className="empty">Apunta aquí lo que ha sobrado, por ejemplo «Leche, 5 L», y la lista dirá cuánto falta por comprar.</p>}
       <ul className="list">
         {stock.map((s) => {
@@ -51,6 +41,7 @@ export function Inventory({ data }: { data: State }) {
                 <span className="row-qty">
                   <strong>{s.quantity || 'Sin cantidad'}</strong>
                 </span>
+                <Icon name="edit" />
               </button>
             </li>
           )
@@ -97,7 +88,7 @@ function StockDialog({ stock, data, onClose }: { stock: Stock | null; data: Stat
         {(busy) => (
           <>
             <Field label="Producto" hint="Con el mismo nombre que en la lista se descuenta solo.">
-              <input value={name} onChange={(e) => setName(e.target.value)} list="productos" maxLength={120} required autoFocus={!stock} />
+              <input value={name} onChange={(e) => setName(e.target.value)} list="productos" maxLength={120} required data-focus={!stock || undefined} />
             </Field>
             <datalist id="productos">
               {data.items
@@ -107,7 +98,7 @@ function StockDialog({ stock, data, onClose }: { stock: Stock | null; data: Stat
                 ))}
             </datalist>
             <Field label="Cantidad que hay" hint={item?.quantity ? `En la lista hacen falta ${item.quantity}.` : undefined}>
-              <input value={quantity} onChange={(e) => setQuantity(e.target.value)} maxLength={60} placeholder="5 L" required />
+              <input value={quantity} onChange={(e) => setQuantity(e.target.value)} maxLength={60} placeholder="5 L" autoCapitalize="none" autoCorrect="off" required />
             </Field>
             <Field label="Nota">
               <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Dónde está, cuándo caduca…" />

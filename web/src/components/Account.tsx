@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.ts'
 import type { AdminUser, User } from '../types.ts'
-import { Dialog, Field, Form, Icon, toast } from './ui.tsx'
+import { Dialog, Field, Form, Icon, PageHead, toast } from './ui.tsx'
 
 const fail = (e: unknown) => toast((e as Error).message)
 
@@ -11,20 +11,11 @@ export function Account({ user, onLogout }: { user: User; onLogout: () => void }
   const [repeat, setRepeat] = useState('')
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>{user.display_name}</h1>
-          <p className="muted">
-            Usuario {user.username}
-            {user.is_admin && ', administrador'}
-          </p>
-        </div>
-        <div className="actions">
-          <button className="btn" onClick={onLogout}>
-            Cerrar sesión
-          </button>
-        </div>
-      </div>
+      <PageHead title="Cuenta" sub={`${user.username}${user.is_admin ? ', administrador' : ''}`}>
+        <button className="btn wide-only" onClick={onLogout}>
+          Cerrar sesión
+        </button>
+      </PageHead>
       <section className="card">
         <h2>Cambiar contraseña</h2>
         <Form
@@ -63,6 +54,9 @@ export function Account({ user, onLogout }: { user: User; onLogout: () => void }
         </Form>
       </section>
       {user.is_admin && <Users me={user} />}
+      <button className="btn phone-only logout" onClick={onLogout}>
+        Cerrar sesión
+      </button>
     </>
   )
 }
@@ -127,7 +121,7 @@ function NewUser({ onClose, onDone }: { onClose: () => void; onDone: () => void 
         {(busy) => (
           <>
             <Field label="Usuario" hint="Un nombre o un correo, sin espacios ni tildes.">
-              <input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} autoCapitalize="none" autoComplete="off" required autoFocus />
+              <input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} autoCapitalize="none" autoComplete="off" required data-focus />
             </Field>
             <Field label="Nombre">
               <input value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} maxLength={60} />
@@ -169,7 +163,7 @@ function ResetPassword({ user, onClose }: { user: AdminUser; onClose: () => void
         {(busy) => (
           <>
             <Field label="Contraseña nueva" hint="Al menos 8 caracteres.">
-              <input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required autoFocus />
+              <input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required data-focus />
             </Field>
             <div className="buttons">
               <button className="btn primary" disabled={busy}>
